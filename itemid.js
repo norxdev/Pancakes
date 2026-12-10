@@ -545,7 +545,7 @@ const armorSetsData = [
       { name: "Rock-shell Helm", id: "6128", imgName: "Rock-shell_helm_detail" },
       { name: "Rock-shell Plate", id: "6129", imgName: "Rock-shell_plate_detail" },
       { name: "Rock-shell Legs", id: "6130", imgName: "Rock-shell_legs_detail" },
-	  { name: "Rock-shell Gloves", id: "6128", imgName: "Rock-shell_gloves_detail" },
+	  { name: "Rock-shell Gloves", id: "6151", imgName: "Rock-shell_gloves_detail" },
       { name: "Rock-shell Boots", id: "6145", imgName: "Rock-shell_boots_detail" },
     ],
     setId: "31151",
