@@ -1,6 +1,8 @@
 // --- Global Data ---
 let latestData = {};
 let volumesData = {};
+let volumesLoaded = false;
+let volumeFailed = false;
 let itemMapping = {};
 const nameToId = new Map();
 const historyCache = {};
@@ -10,9 +12,10 @@ let fetchFailed = false;
 let fetching = false;
 let showF2P = localStorage.getItem('f2pFilter') === 'true';
 let flippingMode = localStorage.getItem('flippingMode') || 'piecesToSet';
-// A set is "stale" when at least one of its prices last traded more than this long ago.
+// "Slow trading" = at least one price in a set last traded more than this long ago.
 const STALE_HOURS = 6;
 const STALE_MS = STALE_HOURS * 60 * 60 * 1000;
+const SLOW_TIP = `At least one price in this set last traded over ${STALE_HOURS} hours ago. That usually just means it trades slowly, so profit may differ from what you would get right now.`;
 const REFRESH_MS = 60 * 1000;
 const TOP_N = 25;
 const API = 'https://prices.runescape.wiki/api/v1/osrs/';
@@ -54,10 +57,22 @@ function imgUrl(o) {
     return `${IMG}${o.imgName}.png`;
 }
 
+function dayVolume(id) {
+    return Number(volumesData.data?.[id] || 0);
+}
+
+// Volume text: a number, "No trades" (loaded but nothing recorded), or "unavailable" (never loaded).
 function volText(id, prefix) {
-    const v = Number(volumesData.data?.[id] || 0);
+    let t;
+    if (volumesLoaded) {
+        const v = dayVolume(id);
+        t = `${prefix}: ${v ? formatNum(v) : 'No trades'}`;
+    } else if (volumeFailed) {
+        t = `${prefix}: unavailable`;
+    } else {
+        t = `${prefix}: —`;
+    }
     const lim = itemMapping[id]?.limit;
-    let t = `${prefix}: ${v ? formatNum(v) : '—'}`;
     if (lim) t += ` · Limit: ${formatNum(lim)}/4h`;
     return t;
 }
@@ -225,8 +240,13 @@ function updateRefreshIndicator() {
     const timeEl = document.getElementById('refreshTime');
     if (!dot || !timeEl) return;
     dot.style.backgroundColor = fetchFailed ? 'red' : getFreshnessColor();
-    if (fetchFailed) timeEl.textContent = 'update failed';
-    else timeEl.textContent = lastRefresh ? formatTimeAgo(lastRefresh) : '';
+    if (fetchFailed) {
+        timeEl.textContent = 'update failed';
+    } else {
+        let t = lastRefresh ? formatTimeAgo(lastRefresh) : '';
+        if (lastRefresh && volumeFailed) t += ' · volume unavailable';
+        timeEl.textContent = t;
+    }
 }
 
 async function refreshData() {
@@ -371,10 +391,10 @@ function updateArmorPrices() {
                 profitEl.textContent = 'Profit (after tax): —';
             } else {
                 const cls = calc.profit >= 0 ? 'profit-positive' : 'profit-negative';
-                const stale = calc.stale
-                    ? ` <span style="color:#ffd54f;font-size:0.8em;" title="A price in this set last traded over ${STALE_HOURS} hours ago">(stale prices)</span>`
+                const slow = calc.stale
+                    ? ` <span style="color:#a0a0a0;font-size:0.8em;" title="${SLOW_TIP}">(slow trading)</span>`
                     : '';
-                profitEl.innerHTML = `Profit (after tax): <span class="${cls}">${formatNum(calc.profit)} gp</span>${stale}`;
+                profitEl.innerHTML = `Profit (after tax): <span class="${cls}">${formatNum(calc.profit)} gp</span>${slow}`;
             }
         }
 
@@ -506,7 +526,7 @@ function passesFilters(l) {
     if (showF2P && !set.isF2P) return false;
     if (filters.cat !== 'all' && set.cat !== filters.cat) return false;
     if (filters.q && !set.name.toLowerCase().includes(filters.q)) return false;
-    if (filters.minVol && l.vol < filters.minVol) return false;
+    if (filters.minVol && volumesLoaded && l.vol < filters.minVol) return false;
     if (filters.hideNeg && (l.incomplete || l.profit < 0)) return false;
     return true;
 }
@@ -520,7 +540,7 @@ function updateSummaryTableBody() {
             ...calculateArmorProfit(s),
             name: s.name,
             index: i,
-            vol: Number(volumesData.data?.[s.setId] || 0)
+            vol: dayVolume(s.setId)
         }))
     );
     const filtered = all.filter(passesFilters);
@@ -554,9 +574,9 @@ function updateSummaryTableBody() {
         nameCell.appendChild(link);
         if (l.stale) {
             const tag = document.createElement('span');
-            tag.textContent = ' stale';
-            tag.title = `A price in this set last traded over ${STALE_HOURS} hours ago`;
-            tag.style.cssText = 'color:#ffd54f;font-size:0.75em;';
+            tag.textContent = ' slow trading';
+            tag.title = SLOW_TIP;
+            tag.style.cssText = 'color:#a0a0a0;font-size:0.75em;font-weight:400;';
             nameCell.appendChild(tag);
         }
 
@@ -580,7 +600,8 @@ function updateSummaryTableBody() {
             roiEl.textContent = `${l.roi.toFixed(2)}%`;
             costEl.textContent = `${formatNum(l.totalCost)} gp`;
         }
-        volEl.textContent = l.vol ? formatNum(l.vol) : '—';
+        if (volumesLoaded) volEl.textContent = l.vol ? formatNum(l.vol) : '0';
+        else volEl.textContent = volumeFailed ? 'N/A' : '—';
 
         tr.addEventListener('click', e => {
             if (e.target.closest('a')) return;
@@ -590,15 +611,17 @@ function updateSummaryTableBody() {
         tbody.appendChild(tr);
     });
 
-    const staleCount = shown.filter(l => l.stale).length;
+    const slowCount = shown.filter(l => l.stale).length;
     const meta = document.getElementById('tableMeta');
     const staleNote = document.getElementById('staleNote');
     const moreBtn = document.getElementById('showMoreBtn');
     if (meta) meta.textContent = `Showing ${shown.length} of ${filtered.length} sets`;
     if (staleNote) {
-        staleNote.textContent = staleCount
-            ? `"stale" means at least one price in that set last traded over ${STALE_HOURS} hours ago, so its profit may not match the current market.`
-            : '';
+        const notes = [];
+        if (slowCount) notes.push(`"Slow trading" means at least one price in that set last traded over ${STALE_HOURS} hours ago. It usually just trades slowly, so profit may differ from what you would get right now.`);
+        if (volumeFailed && !volumesLoaded) notes.push('Daily volume could not be loaded.');
+        else if (volumesLoaded) notes.push('A volume of 0 means no trades were recorded for that set.');
+        staleNote.textContent = notes.join(' ');
     }
     if (moreBtn) {
         moreBtn.style.display = filtered.length > TOP_N ? 'block' : 'none';
@@ -745,11 +768,21 @@ async function fetchLatestPrices() {
     try {
         const [latestRes, volRes] = await Promise.all([
             fetch(API + 'latest'),
-            fetch(API + 'volumes')
+            fetch(API + 'volumes').catch(() => null)
         ]);
         if (!latestRes.ok) throw new Error('latest ' + latestRes.status);
         latestData = await latestRes.json();
-        if (volRes.ok) volumesData = await volRes.json();
+
+        try {
+            if (!volRes || !volRes.ok) throw new Error('volumes failed');
+            volumesData = await volRes.json();
+            volumesLoaded = true;
+            volumeFailed = false;
+        } catch (e) {
+            console.warn('Volume fetch failed', e);
+            volumeFailed = true;
+        }
+
         lastRefresh = Date.now();
         fetchFailed = false;
         updateArmorPrices();
