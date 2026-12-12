@@ -42,6 +42,30 @@
   <meta charset='UTF-8'>
   <meta name='viewport' content='width=device-width, initial-scale=1.0'>
   <link rel='stylesheet' href='style.css?v=2'>
+  <style>
+    .filter-bar{max-width:1200px;margin:8px auto;padding:0 16px;box-sizing:border-box}
+    .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+    .chip{background:#2a2a2a;color:#e0e0e0;border:1px solid #333;border-radius:20px;padding:8px 14px;cursor:pointer;font-size:.9rem;min-height:40px}
+    .chip[aria-pressed='true']{background:#00e676;color:#000;font-weight:700;border-color:#00e676}
+    .filter-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+    .filter-row input[type=search],.filter-row select{background:#1e1e1e;color:#e0e0e0;border:1px solid #333;border-radius:8px;padding:10px;font-size:1rem;min-height:44px}
+    .filter-row input[type=search]{flex:1;min-width:150px}
+    .filter-row label{display:inline-flex;gap:6px;align-items:center;min-height:44px}
+    .table-meta{text-align:center;color:#a0a0a0;font-size:.85rem;margin:8px 0 0}
+    .show-more{display:block;margin:10px auto 20px}
+    .history-box{margin-top:16px;background:#1e1e1e;border:1px solid #333;border-radius:8px;padding:12px}
+    .history-canvas{width:100%;height:140px;display:block}
+    .history-note{color:#a0a0a0;font-size:.8rem;margin-top:6px}
+    @media (max-width:600px){
+      #armorSummaryTable,#armorSummaryTable tbody{display:block}
+      #armorSummaryTable thead{display:none}
+      #armorSummaryTable tr{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;padding:10px 12px}
+      #armorSummaryTable td{border:0!important;text-align:left!important;padding:2px 0!important;font-size:.85rem!important}
+      #armorSummaryTable td::before{content:attr(data-label);display:block;font-size:.7rem;color:#a0a0a0}
+      #armorSummaryTable td.summary-name{grid-column:1/-1;font-size:1rem!important;font-weight:700}
+      #armorSummaryTable td.summary-name::before{display:none}
+    }
+  </style>
 
   <!-- Favicon and App Icons -->
   <link rel='icon' type='image/png' sizes='32x32' href='/favicon-32x32.png'>
@@ -153,10 +177,6 @@
                 <li><strong>Sell:</strong> Sell each piece individually for profit.</li>
               </ol>
             </div>
-            <div class='flip-method'>
-              <h3>Instant vs Patient prices</h3>
-              <p><strong>Instant</strong> buys at the instant-buy price and sells at the instant-sell price. <strong>Patient</strong> assumes you buy at the lower price and sell at the higher one, so profits look better but take longer to fill.</p>
-            </div>
           </div>
         </details>
 
@@ -197,10 +217,31 @@
     </div>
   </div>
 
-  <!-- Price mode -->
-  <div class='mode-tabs' role='group' aria-label='Pricing mode' style='display:flex;justify-content:center;margin:8px 0;'>
-    <button class='mode-tab price-tab' data-price='instant' aria-pressed='true' title='Buy at the instant-buy price, sell at the instant-sell price'>Instant prices</button>
-    <button class='mode-tab price-tab' data-price='patient' aria-pressed='false' title='Buy at the lower price, sell at the higher price'>Patient offers</button>
+  <!-- Filters -->
+  <div id='filterBar' class='filter-bar'>
+    <div id='catChips' class='chips' role='group' aria-label='Category'></div>
+    <div class='filter-row'>
+      <input id='searchBox' type='search' placeholder='Search sets' aria-label='Search sets'>
+      <select id='styleSel' aria-label='Leg style'>
+        <option value='lg'>Platelegs (lg)</option>
+        <option value='sk'>Plateskirts (sk)</option>
+        <option value='all'>Both</option>
+      </select>
+      <select id='volSel' aria-label='Minimum daily volume'>
+        <option value='0'>Any volume</option>
+        <option value='10'>10+ per day</option>
+        <option value='50'>50+ per day</option>
+        <option value='200'>200+ per day</option>
+      </select>
+      <select id='sortSel' aria-label='Sort by'>
+        <option value='profit'>Sort: Profit</option>
+        <option value='roi'>Sort: ROI</option>
+        <option value='cost'>Sort: Cost</option>
+        <option value='vol'>Sort: Volume</option>
+        <option value='name'>Sort: Name</option>
+      </select>
+      <label><input type='checkbox' id='hideNeg'> Hide losses</label>
+    </div>
   </div>
 
   <!-- Armor Summary -->
@@ -215,8 +256,9 @@
 
   <!-- JS Scripts -->
   <script src='itemid.js?v=2'></script>
+  <script src='sets-by-name.js?v=1'></script>
   <script src='whatsnew.js'></script>
-  <script src='script.js?v=3'></script>
+  <script src='script.js?v=5'></script>
 
   <footer id='pageFooter' style='text-align:center; padding:10px; font-size:0.9rem; color:#888; margin-top:20px;'>
     &copy; <span id='currentYear'></span> Armour Flipper. Not affiliated with Jagex.
@@ -229,6 +271,7 @@
       <td class='summary-profit'></td>
       <td class='summary-roi'></td>
       <td class='summary-cost'></td>
+      <td class='summary-vol'></td>
     </tr>
   </template>
 
@@ -278,6 +321,11 @@
           <div class='set-profit'></div>
           <div class='set-roi'></div>
         </div>
+      </div>
+      <div class='history-box'>
+        <strong>Set price, last 24 hours</strong>
+        <canvas class='history-canvas' width='900' height='240' aria-label='Set price history chart'></canvas>
+        <div class='history-note'></div>
       </div>
     </div>
   </template>

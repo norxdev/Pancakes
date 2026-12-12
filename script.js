@@ -1,16 +1,37 @@
 // --- Global Data ---
 let latestData = {};
 let volumesData = {};
+let itemMapping = {};
+const nameToId = new Map();
+const historyCache = {};
 let refreshInterval = null;
 let lastRefresh = 0;
 let fetchFailed = false;
 let fetching = false;
 let showF2P = localStorage.getItem('f2pFilter') === 'true';
 let flippingMode = localStorage.getItem('flippingMode') || 'piecesToSet';
-let priceMode = localStorage.getItem('priceMode') || 'instant';
 const STALE_MS = 60 * 60 * 1000;
 const REFRESH_MS = 60 * 1000;
+const TOP_N = 25;
 const API = 'https://prices.runescape.wiki/api/v1/osrs/';
+const IMG = 'https://oldschool.runescape.wiki/images/';
+const CATEGORIES = [
+    ['all', 'All'], ['metal', 'Metal'], ['god', 'God armour'], ['hide', 'Dragonhide'],
+    ['barrows', 'Barrows'], ['end', 'Endgame'], ['other', 'Other']
+];
+
+function loadSavedFilters() {
+    try { return JSON.parse(localStorage.getItem('af_filters') || '{}'); } catch (e) { return {}; }
+}
+const filters = Object.assign(
+    { cat: 'all', q: '', style: 'lg', minVol: 0, hideNeg: false, showAll: false },
+    loadSavedFilters(),
+    { q: '', showAll: false }
+);
+function saveFilters() {
+    const { cat, style, minVol, hideNeg } = filters;
+    localStorage.setItem('af_filters', JSON.stringify({ cat, style, minVol, hideNeg }));
+}
 
 // --- Sorting State ---
 let summarySort = { column: 'profit', direction: 'desc' };
@@ -26,29 +47,113 @@ function geTax(price) {
     return Math.floor(Math.min(price * 0.02, 5_000_000));
 }
 
+function imgUrl(o) {
+    if (o.icon) return IMG + encodeURIComponent(o.icon.replace(/ /g, '_'));
+    return `${IMG}${o.imgName}.png`;
+}
+
+function volText(id, prefix) {
+    const v = Number(volumesData.data?.[id] || 0);
+    const lim = itemMapping[id]?.limit;
+    let t = `${prefix}: ${v ? formatNum(v) : '—'}`;
+    if (lim) t += ` · Limit: ${formatNum(lim)}/4h`;
+    return t;
+}
+
+function styleOf(name) {
+    if (/\(lg\)/i.test(name)) return 'lg';
+    if (/\(sk\)/i.test(name)) return 'sk';
+    return null;
+}
+
+function categoryOf(s) {
+    if (s.cat) return s.cat;
+    const n = s.name;
+    if (/Gold Trimmed|Gilded Armour|^Rune Armour|^Dragon Armour/i.test(n)) return 'metal';
+    if (/^(Guthix|Saradomin|Zamorak) Armour/i.test(n)) return 'god';
+    if (/Dragonhide|D'hide/i.test(n)) return 'hide';
+    if (/^(Ahrim|Dharok|Guthan|Karil|Torag|Verac)/i.test(n)) return 'barrows';
+    if (/Moon|Ancestral|Inquisitor|Justiciar|Oathplate|Virtus|Masori|Torva|Sunfire|Hueycoatl|Dagon/i.test(n)) return 'end';
+    return 'other';
+}
+
+// --- Item mapping + extra sets resolved by name ---
+async function loadMapping() {
+    try {
+        const res = await fetch(API + 'mapping');
+        if (!res.ok) throw new Error('mapping ' + res.status);
+        const list = await res.json();
+        list.forEach(it => {
+            itemMapping[it.id] = it;
+            if (!nameToId.has(it.name)) nameToId.set(it.name, it.id);
+        });
+    } catch (e) {
+        console.warn('Mapping fetch failed', e);
+    }
+}
+
+function buildNamedSets() {
+    if (typeof namedSetDefs === 'undefined' || !nameToId.size) return;
+    const have = new Set(armorSetsData.map(s => String(s.setId)));
+    namedSetDefs.forEach(def => {
+        const setId = nameToId.get(def.set);
+        const ids = def.pieces.map(n => nameToId.get(n));
+        if (!setId || ids.some(v => !v)) {
+            console.warn('Skipped set (name not found):', def.set);
+            return;
+        }
+        if (have.has(String(setId))) return;
+        have.add(String(setId));
+        const setItem = itemMapping[setId];
+        const items = ids.map((id, i) => ({
+            name: def.pieces[i],
+            id: String(id),
+            icon: itemMapping[id].icon
+        }));
+        const members = !!setItem.members || items.some(it => itemMapping[it.id].members);
+        armorSetsData.push({
+            name: def.set,
+            items,
+            setId: String(setId),
+            setImgName: def.set.replace(/ /g, '_'),
+            icon: setItem.icon,
+            isF2P: !members,
+            cat: def.cat
+        });
+    });
+}
+
+// --- Prices ---
 function getPriceEntry(itemId) {
     return latestData.data?.[itemId] || null;
 }
 
-// Instant: buy at the instant-buy price (high), sell at the instant-sell price (low).
-// Patient: buy at the lower price, sell at the higher price.
+// Same pricing as before: buy at the lower of the two latest prices, sell at the higher.
+// Returns null when the item has no price data at all.
 function getBuyPrice(itemId) {
     const d = getPriceEntry(itemId);
-    if (!d || !d.high || !d.low) return null;
-    return priceMode === 'instant' ? d.high : d.low;
+    if (!d) return null;
+    const low = Number(d.low || 0);
+    const high = Number(d.high || 0);
+    if (!low && !high) return null;
+    return Math.min(low || Infinity, high || Infinity);
 }
 
 function getSellPrice(itemId) {
     const d = getPriceEntry(itemId);
-    if (!d || !d.high || !d.low) return null;
-    return priceMode === 'instant' ? d.low : d.high;
+    if (!d) return null;
+    const low = Number(d.low || 0);
+    const high = Number(d.high || 0);
+    if (!low && !high) return null;
+    return Math.max(low, high);
 }
 
 function priceAgeMs(itemId) {
     const d = getPriceEntry(itemId);
     if (!d) return Infinity;
-    const t = Math.min(d.highTime || 0, d.lowTime || 0);
-    return t ? Date.now() - t * 1000 : Infinity;
+    const times = [d.highTime, d.lowTime].filter(Boolean);
+    if (!times.length) return Infinity;
+    return Date.now() - Math.min(...times) * 1000;
 }
 
 function isStale(set) {
@@ -174,7 +279,7 @@ function createArmorSections() {
             const pieceCard = pieceEl.querySelector('.piece-card');
             const img = pieceEl.querySelector('img.piece-icon');
 
-            img.src = `https://oldschool.runescape.wiki/images/${item.imgName}.png`;
+            img.src = imgUrl(item);
             img.alt = item.name;
             makeLink(pieceCard, `https://prices.runescape.wiki/osrs/item/${item.id}`);
 
@@ -186,7 +291,7 @@ function createArmorSections() {
 
         const mainCard = wrapper.querySelector('.set-main-card .set-main-info');
         const mainImg = mainCard.querySelector('img');
-        mainImg.src = `https://oldschool.runescape.wiki/images/${set.setImgName}.png`;
+        mainImg.src = imgUrl({ icon: set.icon, imgName: set.setImgName });
         mainImg.alt = set.name;
         makeLink(mainCard, `https://prices.runescape.wiki/osrs/item/${set.setId}`);
         mainCard.querySelector('.piece-name').textContent = set.name;
@@ -194,6 +299,7 @@ function createArmorSections() {
         mainCard.querySelector('.piece-price-buy').id = `armor-setSell-${idx}`;
 
         const bottomSummary = wrapper.querySelector('.set-bottom-summary');
+        const historyBox = wrapper.querySelector('.history-box');
         wrapper.querySelector('.set-profit').id = `armor-setProfitRange-${idx}`;
         wrapper.querySelector('.set-roi').id = `armor-setROI-${idx}`;
         const totalBuyEl = wrapper.querySelector('.set-total-buy');
@@ -202,7 +308,7 @@ function createArmorSections() {
             : 'Loading total sell price...';
 
         const setCardEl = wrapper.querySelector('.set-main-card');
-        [piecesList, totalBuyEl, setCardEl, bottomSummary].forEach(el => {
+        [piecesList, totalBuyEl, setCardEl, bottomSummary, historyBox].forEach(el => {
             if (el && el.parentNode === wrapper) wrapper.removeChild(el);
         });
 
@@ -216,6 +322,7 @@ function createArmorSections() {
             wrapper.appendChild(totalBuyEl);
         }
         wrapper.appendChild(bottomSummary);
+        wrapper.appendChild(historyBox);
 
         container.appendChild(wrapper);
     });
@@ -235,7 +342,6 @@ function updateArmorPrices() {
             const item = set.items[i];
             const price = p2s ? getBuyPrice(item.id) : getSellPrice(item.id);
             const label = p2s ? 'Buy Price' : 'Sell Price';
-            const vol = Number(volumesData.data?.[item.id] || 0);
 
             card.querySelector('.piece-price-buy').textContent =
                 price !== null ? `${label}: ${formatNum(price)} gp` : `${label}: —`;
@@ -244,7 +350,7 @@ function updateArmorPrices() {
             if (taxEl) taxEl.textContent = (!p2s && price !== null) ? `Tax: ${formatNum(geTax(price))} gp` : '';
 
             const volEl = card.querySelector('.piece-volume');
-            if (volEl) volEl.textContent = vol ? `Daily vol: ${formatNum(vol)}` : 'Daily vol: —';
+            if (volEl) volEl.textContent = volText(item.id, 'Daily vol');
         });
 
         const totalBuyEl = container.querySelector('.set-total-buy');
@@ -286,23 +392,63 @@ function updateArmorPrices() {
 // --- Update Set Volumes (piece volumes are set in updateArmorPrices) ---
 function updateVolumes() {
     armorSetsData.forEach((set, idx) => {
-        const setVol = Number(volumesData.data?.[set.setId] || 0);
         const setVolEl = document.getElementById(`armor-setVolume-${idx}`);
-        if (setVolEl) setVolEl.textContent = setVol ? `Set daily vol: ${formatNum(setVol)}` : 'Set daily vol: —';
+        if (setVolEl) setVolEl.textContent = volText(set.setId, 'Set daily vol');
     });
 }
 
-// --- F2P Filter (summary only) ---
-function applyF2PFilter(onlyF2P) {
-    document.querySelectorAll('#armorSummaryTable tbody tr').forEach(row => {
-        const isF2P = row.getAttribute('data-f2p') === 'true';
-        row.style.display = (onlyF2P && !isF2P) ? 'none' : '';
-    });
+// --- Price history chart (detail view) ---
+async function drawHistory(idx) {
+    const set = armorSetsData[idx];
+    const wrap = document.getElementById(`armor-set-${idx}`);
+    const cv = wrap?.querySelector('.history-canvas');
+    const note = wrap?.querySelector('.history-note');
+    if (!cv || !note) return;
+    try {
+        let rows = historyCache[set.setId];
+        if (!rows) {
+            const res = await fetch(`${API}timeseries?timestep=1h&id=${set.setId}`);
+            if (!res.ok) throw new Error('timeseries ' + res.status);
+            rows = (await res.json()).data || [];
+            historyCache[set.setId] = rows;
+        }
+        const last = rows.slice(-24);
+        const hi = last.map(r => r.avgHighPrice);
+        const lo = last.map(r => r.avgLowPrice);
+        const all = [...hi, ...lo].filter(v => v);
+        if (all.length < 2) {
+            note.textContent = 'No recent price history.';
+            return;
+        }
+        const g = cv.getContext('2d');
+        const W = cv.width, H = cv.height, pad = 16;
+        const min = Math.min(...all), max = Math.max(...all);
+        g.clearRect(0, 0, W, H);
+        const line = (vals, color) => {
+            g.strokeStyle = color;
+            g.lineWidth = 3;
+            g.beginPath();
+            let started = false;
+            vals.forEach((v, i) => {
+                if (!v) return;
+                const x = pad + i * (W - 2 * pad) / Math.max(vals.length - 1, 1);
+                const y = H - pad - (v - min) / ((max - min) || 1) * (H - 2 * pad);
+                if (started) g.lineTo(x, y); else { g.moveTo(x, y); started = true; }
+            });
+            g.stroke();
+        };
+        line(lo, '#888');
+        line(hi, '#00e676');
+        note.textContent = `Green: hourly average high price. Grey: hourly average low price. Range ${formatNum(min)} to ${formatNum(max)} gp.`;
+    } catch (e) {
+        note.textContent = 'Price history unavailable.';
+    }
 }
 
 // --- Summary Table ---
 function getSortValue(col, row) {
     if (col === 'name') return row.name.toLowerCase();
+    if (col === 'vol') return row.vol;
     if (row.incomplete) return null;
     if (col === 'roi') return Number(row.roi);
     if (col === 'cost') return Number(row.totalCost);
@@ -328,6 +474,7 @@ function headerLabel(col) {
         case 'name': return 'Armor Set';
         case 'profit': return 'Profit per set';
         case 'roi': return 'ROI %';
+        case 'vol': return 'Daily vol';
         default: return flippingMode === 'piecesToSet' ? 'Total Pieces Cost' : 'Total Set Cost';
     }
 }
@@ -341,20 +488,62 @@ function updateSortArrows() {
         if (btn) btn.textContent = headerLabel(col) + arrow;
         th.setAttribute('aria-sort', active ? (summarySort.direction === 'asc' ? 'ascending' : 'descending') : 'none');
     });
+    const sortSel = document.getElementById('sortSel');
+    if (sortSel) sortSel.value = summarySort.column;
+}
+
+function setSort(col) {
+    if (summarySort.column === col) {
+        summarySort.direction = summarySort.direction === 'asc' ? 'desc' : 'asc';
+    } else {
+        summarySort.column = col;
+        summarySort.direction = col === 'name' ? 'asc' : 'desc';
+    }
+    updateSummaryTableBody();
+    updateSortArrows();
+}
+
+function passesFilters(l) {
+    const set = armorSetsData[l.index];
+    if (showF2P && !set.isF2P) return false;
+    if (filters.cat !== 'all' && set.cat !== filters.cat) return false;
+    const st = styleOf(set.name);
+    if (filters.style !== 'all' && st && st !== filters.style) return false;
+    if (filters.q && !set.name.toLowerCase().includes(filters.q)) return false;
+    if (filters.minVol && l.vol < filters.minVol) return false;
+    if (filters.hideNeg && (l.incomplete || l.profit < 0)) return false;
+    return true;
 }
 
 function updateSummaryTableBody() {
     const tbody = document.querySelector('#armorSummaryTable tbody');
     if (!tbody) return;
 
-    const list = sortSummary(
-        armorSetsData.map((s, i) => ({ ...calculateArmorProfit(s), name: s.name, index: i }))
+    const all = sortSummary(
+        armorSetsData.map((s, i) => ({
+            ...calculateArmorProfit(s),
+            name: s.name,
+            index: i,
+            vol: Number(volumesData.data?.[s.setId] || 0)
+        }))
     );
+    const filtered = all.filter(passesFilters);
+    const shown = filters.showAll ? filtered : filtered.slice(0, TOP_N);
 
     tbody.innerHTML = '';
     const rowTemplate = document.getElementById('summaryRowTemplate');
 
-    list.forEach(l => {
+    if (!shown.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 5;
+        td.textContent = 'No sets match these filters.';
+        td.style.textAlign = 'center';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+    }
+
+    shown.forEach(l => {
         const set = armorSetsData[l.index];
         const tr = rowTemplate.content.cloneNode(true).querySelector('tr');
         tr.dataset.index = l.index;
@@ -376,17 +565,26 @@ function updateSummaryTableBody() {
         }
 
         const profitEl = tr.querySelector('.summary-profit');
+        const roiEl = tr.querySelector('.summary-roi');
+        const costEl = tr.querySelector('.summary-cost');
+        const volEl = tr.querySelector('.summary-vol');
+        profitEl.dataset.label = 'Profit';
+        roiEl.dataset.label = 'ROI';
+        costEl.dataset.label = headerLabel('cost');
+        volEl.dataset.label = 'Daily vol';
+
         if (l.incomplete) {
             profitEl.textContent = '—';
             profitEl.className = 'summary-profit';
-            tr.querySelector('.summary-roi').textContent = '—';
-            tr.querySelector('.summary-cost').textContent = '—';
+            roiEl.textContent = '—';
+            costEl.textContent = '—';
         } else {
             profitEl.textContent = `${formatNum(l.profit)} gp`;
             profitEl.className = `summary-profit ${l.profit >= 0 ? 'profit-positive' : 'profit-negative'}`;
-            tr.querySelector('.summary-roi').textContent = `${l.roi.toFixed(2)}%`;
-            tr.querySelector('.summary-cost').textContent = `${formatNum(l.totalCost)} gp`;
+            roiEl.textContent = `${l.roi.toFixed(2)}%`;
+            costEl.textContent = `${formatNum(l.totalCost)} gp`;
         }
+        volEl.textContent = l.vol ? formatNum(l.vol) : '—';
 
         tr.addEventListener('click', e => {
             if (e.target.closest('a')) return;
@@ -396,41 +594,84 @@ function updateSummaryTableBody() {
         tbody.appendChild(tr);
     });
 
-    applyF2PFilter(showF2P);
+    const meta = document.getElementById('tableMeta');
+    const moreBtn = document.getElementById('showMoreBtn');
+    if (meta) meta.textContent = `Showing ${shown.length} of ${filtered.length} sets`;
+    if (moreBtn) {
+        moreBtn.style.display = filtered.length > TOP_N ? 'block' : 'none';
+        moreBtn.textContent = filters.showAll ? `Show top ${TOP_N} only` : `Show all ${filtered.length} sets`;
+    }
 }
 
 function initSummaryTable() {
     const armorSummary = document.getElementById('armorSummary');
     if (!armorSummary) return;
     const btnStyle = 'background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;';
+    const th = col => `<th data-col='${col}' scope='col'><button type='button' style='${btnStyle}'></button></th>`;
     armorSummary.innerHTML = `
-        <table class="summary-table" id="armorSummaryTable">
-            <thead>
-                <tr>
-                    <th data-col="name" scope="col"><button type="button" style="${btnStyle}"></button></th>
-                    <th data-col="profit" scope="col"><button type="button" style="${btnStyle}"></button></th>
-                    <th data-col="roi" scope="col"><button type="button" style="${btnStyle}"></button></th>
-                    <th data-col="cost" scope="col"><button type="button" style="${btnStyle}"></button></th>
-                </tr>
-            </thead>
+        <table class='summary-table' id='armorSummaryTable'>
+            <thead><tr>${['name', 'profit', 'roi', 'cost', 'vol'].map(th).join('')}</tr></thead>
             <tbody></tbody>
-        </table>`;
+        </table>
+        <p id='tableMeta' class='table-meta'></p>
+        <button type='button' id='showMoreBtn' class='chip show-more'></button>`;
 
-    document.querySelectorAll('#armorSummaryTable thead th').forEach(th => {
-        th.addEventListener('click', () => {
-            const col = th.getAttribute('data-col');
-            if (summarySort.column === col) {
-                summarySort.direction = summarySort.direction === 'asc' ? 'desc' : 'asc';
-            } else {
-                summarySort.column = col;
-                summarySort.direction = col === 'name' ? 'asc' : 'desc';
-            }
-            updateSummaryTableBody();
-            updateSortArrows();
-        });
+    document.querySelectorAll('#armorSummaryTable thead th').forEach(h => {
+        h.addEventListener('click', () => setSort(h.getAttribute('data-col')));
+    });
+    document.getElementById('showMoreBtn').addEventListener('click', () => {
+        filters.showAll = !filters.showAll;
+        updateSummaryTableBody();
     });
     updateSummaryTableBody();
     updateSortArrows();
+}
+
+// --- Filters UI ---
+function syncFilterUI() {
+    document.querySelectorAll('#catChips .chip').forEach(b => {
+        b.setAttribute('aria-pressed', b.dataset.cat === filters.cat ? 'true' : 'false');
+    });
+    document.getElementById('styleSel').value = filters.style;
+    document.getElementById('volSel').value = String(filters.minVol);
+    document.getElementById('hideNeg').checked = filters.hideNeg;
+}
+
+function initFilters() {
+    const chips = document.getElementById('catChips');
+    chips.innerHTML = '';
+    CATEGORIES.forEach(([key, label]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip';
+        b.textContent = label;
+        b.dataset.cat = key;
+        b.addEventListener('click', () => {
+            filters.cat = key;
+            filters.showAll = false;
+            saveFilters();
+            syncFilterUI();
+            updateSummaryTableBody();
+        });
+        chips.appendChild(b);
+    });
+
+    const apply = () => { filters.showAll = false; saveFilters(); updateSummaryTableBody(); };
+    document.getElementById('searchBox').addEventListener('input', e => {
+        filters.q = e.target.value.trim().toLowerCase();
+        filters.showAll = false;
+        updateSummaryTableBody();
+    });
+    document.getElementById('styleSel').addEventListener('change', e => { filters.style = e.target.value; apply(); });
+    document.getElementById('volSel').addEventListener('change', e => { filters.minVol = Number(e.target.value); apply(); });
+    document.getElementById('hideNeg').addEventListener('change', e => { filters.hideNeg = e.target.checked; apply(); });
+    document.getElementById('sortSel').addEventListener('change', e => {
+        summarySort.column = e.target.value;
+        summarySort.direction = e.target.value === 'name' ? 'asc' : 'desc';
+        updateSummaryTableBody();
+        updateSortArrows();
+    });
+    syncFilterUI();
 }
 
 function initF2PToggle() {
@@ -439,8 +680,9 @@ function initF2PToggle() {
     f2pFilter.checked = showF2P;
     f2pFilter.addEventListener('change', function () {
         showF2P = this.checked;
+        filters.showAll = false;
         localStorage.setItem('f2pFilter', showF2P ? 'true' : 'false');
-        applyF2PFilter(showF2P);
+        updateSummaryTableBody();
     });
 }
 
@@ -456,9 +698,10 @@ function showSingleSet(idx) {
     });
     updateLeftControls(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    drawHistory(idx);
 }
 
-// --- Flip Mode / Price Mode ---
+// --- Flip Mode ---
 function updateModeUI() {
     updateSortArrows();
     updateSummaryTableBody();
@@ -491,23 +734,6 @@ function initModeTabs() {
 
     tabs.forEach(tab => tab.addEventListener('click', () => setActiveTab(tab.dataset.mode)));
     setActiveTab(flippingMode);
-}
-
-function initPriceTabs() {
-    const tabs = document.querySelectorAll('.price-tab');
-    function setPrice(mode) {
-        priceMode = mode;
-        localStorage.setItem('priceMode', mode);
-        tabs.forEach(t => {
-            const on = t.dataset.price === mode;
-            t.classList.toggle('active', on);
-            t.setAttribute('aria-pressed', on ? 'true' : 'false');
-        });
-        updateSummaryTableBody();
-        updateArmorPrices();
-    }
-    tabs.forEach(t => t.addEventListener('click', () => setPrice(t.dataset.price)));
-    setPrice(priceMode);
 }
 
 // --- Fetch Prices & Volumes ---
@@ -562,8 +788,10 @@ document.getElementById('backBtn')?.addEventListener('click', () => {
 function updateLeftControls(showDetail) {
     const backBtn = document.getElementById('backBtn');
     const f2pToggle = document.getElementById('f2pToggle');
+    const filterBar = document.getElementById('filterBar');
     if (backBtn) backBtn.style.display = showDetail ? 'inline-flex' : 'none';
     if (f2pToggle) f2pToggle.style.display = showDetail ? 'none' : 'flex';
+    if (filterBar) filterBar.style.display = showDetail ? 'none' : 'block';
 }
 
 // --- Init ---
@@ -571,10 +799,14 @@ window.addEventListener('load', async () => {
     startRefreshTicker();
     updateRefreshIndicator();
 
+    await loadMapping();
+    buildNamedSets();
+    armorSetsData.forEach(s => { s.cat = categoryOf(s); });
+
     createArmorSections();
     initSummaryTable();
+    initFilters();
     initF2PToggle();
-    initPriceTabs();
     initModeTabs();
 
     document.getElementById('armorSection').style.display = 'none';
