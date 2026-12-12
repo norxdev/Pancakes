@@ -1,39 +1,35 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang='en'>
 <head>
-
-
-  <!-- DLogic -->
+  <!-- Production flag + ads opt-out cookie -->
   <script>
     (function () {
-      const params = new URLSearchParams(window.location.search);
-
+      var host = window.location.hostname;
+      window.AF_IS_PROD = (host === 'armourflipper.com' || host === 'www.armourflipper.com');
+      var params = new URLSearchParams(window.location.search);
       if (params.get('ads') === 'off') {
-        document.cookie =
-          "adsense_disabled=true; path=/; max-age=31536000; SameSite=Lax";
+        document.cookie = 'adsense_disabled=true; path=/; max-age=31536000; SameSite=Lax';
       }
-
       if (params.get('ads') === 'on') {
-        document.cookie =
-          "adsense_disabled=; path=/; max-age=0; SameSite=Lax";
+        document.cookie = 'adsense_disabled=; path=/; max-age=0; SameSite=Lax';
       }
     })();
   </script>
-  
+
   <!-- Impact -->
   <meta name='impact-site-verification' value='bbaa8406-af5e-461b-af20-6e9e3c6fa5c6'>
 
+  <!-- AdSense: production domain only -->
   <script>
     (function () {
       function getCookie(name) {
         return document.cookie
           .split('; ')
-          .find(row => row.startsWith(name + '='))
+          .find(function (row) { return row.startsWith(name + '='); })
           ?.split('=')[1];
       }
-
-      if (getCookie('adsense_disabled') !== 'true') {
-        const s = document.createElement('script');
+      if (window.AF_IS_PROD && getCookie('adsense_disabled') !== 'true') {
+        var s = document.createElement('script');
         s.async = true;
         s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2729054958892731';
         s.crossOrigin = 'anonymous';
@@ -41,39 +37,33 @@
       }
     })();
   </script>
-  <!-- === -->
 
   <!-- Basic Meta -->
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="stylesheet" href="style.css?v=2">
+  <meta charset='UTF-8'>
+  <meta name='viewport' content='width=device-width, initial-scale=1.0'>
+  <link rel='stylesheet' href='style.css?v=2'>
 
   <!-- Favicon and App Icons -->
-  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="192x192" href="/android-chrome-192x192.png">
-  <link rel="icon" type="image/png" sizes="512x512" href="/android-chrome-512x512.png">
-  <link rel="shortcut icon" href="/favicon.ico">
-  <link rel="manifest" href="/site.webmanifest">
+  <link rel='icon' type='image/png' sizes='32x32' href='/favicon-32x32.png'>
+  <link rel='icon' type='image/png' sizes='16x16' href='/favicon-16x16.png'>
+  <link rel='apple-touch-icon' sizes='180x180' href='/apple-touch-icon.png'>
+  <link rel='icon' type='image/png' sizes='192x192' href='/android-chrome-192x192.png'>
+  <link rel='icon' type='image/png' sizes='512x512' href='/android-chrome-512x512.png'>
+  <link rel='shortcut icon' href='/favicon.ico'>
+  <link rel='manifest' href='/site.webmanifest'>
 
   <!-- Primary SEO -->
   <title>Armour Flipper | OSRS Flipping Tool</title>
-  <meta name="description" content="Armour Flipper is a free OSRS tool that helps players maximize profit by flipping armor sets on the Grand Exchange with real-time price data.">
-  <meta name="keywords" content="OSRS, Old School RuneScape, Armour Flipper, Grand Exchange, Profit, Item set, Armour set, Armour sets, Flipping, Prices, Full set, Individual pieces, Players, Grand Exchange prices, Flipping armour sets">
-  <link rel="canonical" href="https://www.armourflipper.com/">
-  <meta name="robots" content="index, follow">
-  <meta name="author" content="Norxdev">
-  <meta name="publisher" content="Norxdev">
-  <meta name="language" content="EN">
-  <meta name="distribution" content="global">
-  <meta name="rating" content="general">
+  <meta name='description' content='Armour Flipper is a free OSRS tool that helps players maximize profit by flipping armor sets on the Grand Exchange with real-time price data.'>
+  <link rel='canonical' href='https://www.armourflipper.com/'>
+  <meta name='robots' content='index, follow'>
+  <meta name='author' content='Norxdev'>
 
   <!-- Sitemap -->
-  <link rel="sitemap" type="application/xml" title="Sitemap" href="https://www.armourflipper.com/sitemap.xml">
+  <link rel='sitemap' type='application/xml' title='Sitemap' href='https://www.armourflipper.com/sitemap.xml'>
 
   <!-- Structured Data -->
-  <script type="application/ld+json">
+  <script type='application/ld+json'>
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
@@ -82,256 +72,215 @@
     "applicationCategory": "GameApplication",
     "url": "https://www.armourflipper.com/",
     "description": "Armour Flipper is a free tool to help Old School RuneScape players maximize profit by flipping armor sets on the Grand Exchange.",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "author": { "@type": "Person", "name": "Norxdev" }
   }
   </script>
 
-  <!-- Google Tag Manager -->
+  <!-- Google Tag Manager: production domain only -->
   <script>
-    (function(w,d,s,l,i){
-      w[l]=w[l]||[];w[l].push({'gtm.start': new Date().getTime(),event:'gtm.js'});
-      var f=d.getElementsByTagName(s)[0],
-          j=d.createElement(s), dl=l!='dataLayer'?'&l='+l:'';
-      j.async=true; j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;
-      f.parentNode.insertBefore(j,f);
-    })(window,document,'script','dataLayer','GTM-K6L68P6W');
+    if (window.AF_IS_PROD) {
+      (function(w,d,s,l,i){
+        w[l]=w[l]||[];w[l].push({'gtm.start': new Date().getTime(),event:'gtm.js'});
+        var f=d.getElementsByTagName(s)[0],
+            j=d.createElement(s), dl=l!='dataLayer'?'&l='+l:'';
+        j.async=true; j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;
+        f.parentNode.insertBefore(j,f);
+      })(window,document,'script','dataLayer','GTM-K6L68P6W');
+    }
   </script>
-
 </head>
 <body>
   <!-- Google Tag Manager (noscript) -->
   <noscript>
-    <iframe src="https://www.googletagmanager.com/ns.html?id=GTM-K6L68P6W"
-    height="0" width="0" style="display:none;visibility:hidden"></iframe>
+    <iframe src='https://www.googletagmanager.com/ns.html?id=GTM-K6L68P6W'
+    height='0' width='0' style='display:none;visibility:hidden'></iframe>
   </noscript>
 
-
   <!-- Sticky Header -->
-  <header class="sticky-header">
-    <div class="header-left">
-      <div class="site-title" style="cursor:pointer;" onclick="window.location.href='/';">
-        <img src="faviconAF-v2.png" alt="AF Icon" class="title-icon">
+  <header class='sticky-header'>
+    <div class='header-left'>
+      <a class='site-title' href='/' style='color:inherit;text-decoration:none;'>
+        <img src='faviconAF-v2.png' alt='' class='title-icon'>
         Armour Flipper
-      </div>
+      </a>
     </div>
-    <div class="header-right">
-      <a class="donate-btn-header" href="https://www.paypal.com/donate/?hosted_button_id=YVZNTWZP8JUCC" target="_blank">Donate</a>
+    <div class='header-right'>
+      <a class='donate-btn-header' href='https://www.paypal.com/donate/?hosted_button_id=YVZNTWZP8JUCC' target='_blank' rel='noopener noreferrer'>Donate</a>
     </div>
-
   </header>
-  
+
 <!-- Whats New Popup. This section to show/hide whats new
-<div id="whatsNewPopup">
-  <div id="whatsNewBox">
-    <button id="whatsNewClose">&times;</button>
+<div id='whatsNewPopup'>
+  <div id='whatsNewBox'>
+    <button id='whatsNewClose'>&times;</button>
     <h3>What's New</h3>
-    <ul id="whatsNewList"></ul>
+    <ul id='whatsNewList'></ul>
   </div>
 </div>
 -->
 
   <!-- Main Content -->
-  <main class="main-content">
-      <div class="main-card">
-    <section class="website-summary">
-	<div>
-  <!-- This button to show/hide whats new <button id="whatsNewBtn" class="whats-new-btn">What's New</button> -->
-</div>
-<p>
-  Armour Flipper is a tool to help players make profit in Old School RuneScape
-  by flipping armour sets on the Grand Exchange. Displayed profits are after the <strong>2% Grand Exchange tax</strong>.
-</p>
+  <main class='main-content'>
+    <div class='main-card'>
+      <section class='website-summary'>
+        <div>
+          <!-- This button to show/hide whats new <button id='whatsNewBtn' class='whats-new-btn'>What's New</button> -->
+        </div>
+        <p>
+          Armour Flipper is a tool to help players make profit in Old School RuneScape
+          by flipping armour sets on the Grand Exchange. Displayed profits are after the <strong>2% Grand Exchange tax</strong>.
+        </p>
 
-<details class="flip-master">
-  <summary>
-    How to Flip Armour Sets
-  </summary>
+        <details class='flip-master'>
+          <summary>How to Flip Armour Sets</summary>
+          <div class='flip-inner'>
+            <div class='flip-method'>
+              <h3>Buy Pieces → Sell Full Set</h3>
+              <p>Buy individual armour pieces (such as helms, platebodies, and legs) and combine them into a complete set for higher profit.</p>
+              <ol>
+                <li><strong>Purchase:</strong> Buy individual pieces from the Grand Exchange.</li>
+                <li><strong>Combine:</strong> Use a Grand Exchange Clerk to assemble the set.</li>
+                <li><strong>Sell:</strong> Sell the full set for profit.</li>
+              </ol>
+            </div>
+            <div class='flip-method'>
+              <h3>Buy Full Set → Sell Individual Pieces</h3>
+              <p>Buy a complete armour set and split it into individual pieces to sell separately for a higher combined value.</p>
+              <ol>
+                <li><strong>Purchase:</strong> Buy the full armour set from the Grand Exchange.</li>
+                <li><strong>Split:</strong> Break the set into individual pieces.</li>
+                <li><strong>Sell:</strong> Sell each piece individually for profit.</li>
+              </ol>
+            </div>
+            <div class='flip-method'>
+              <h3>Instant vs Patient prices</h3>
+              <p><strong>Instant</strong> buys at the instant-buy price and sells at the instant-sell price. <strong>Patient</strong> assumes you buy at the lower price and sell at the higher one, so profits look better but take longer to fill.</p>
+            </div>
+          </div>
+        </details>
 
-  <div class="flip-inner">
+        <p>Select an armour set from the summary table below to view detailed pricing, volume data, and profit calculations.</p>
 
-    <div class="flip-method">
-      <h3>Buy Pieces → Sell Full Set</h3>
-
-      <p>
-        Buy individual armour pieces (such as helms, platebodies, and legs) and
-        combine them into a complete set for higher profit.
-      </p>
-
-      <ol>
-        <li><strong>Purchase:</strong> Buy individual pieces from the Grand Exchange.</li>
-        <li><strong>Combine:</strong> Use a Grand Exchange Clerk to assemble the set.</li>
-        <li><strong>Sell:</strong> Sell the full set for profit.</li>
-      </ol>
-    </div>
-
-    <div class="flip-method">
-      <h3>Buy Full Set → Sell Individual Pieces</h3>
-
-      <p>
-        Buy a complete armour set and split it into individual pieces to sell
-        separately for a higher combined value.
-      </p>
-
-      <ol>
-        <li><strong>Purchase:</strong> Buy the full armour set from the Grand Exchange.</li>
-        <li><strong>Split:</strong> Break the set into individual pieces.</li>
-        <li><strong>Sell:</strong> Sell each piece individually for profit.</li>
-      </ol>
-    </div>
-
-  </div>
-</details>
-
-<p>
-  Select an armour set from the summary table below to view detailed pricing,
-  volume data, and profit calculations.
-</p>
-
-<!-- Feedback Section -->
-<div class="feedback-section">
-  <p>
-    Have a suggestion?
-    <button
-      id="feedbackBtn"
-      class="feedback-btn"
-      onclick="window.location.href='feedback'">
-      Let me know
-    </button>
-  </p>
-</div>
-
-    </section>
+        <!-- Feedback Section -->
+        <div class='feedback-section'>
+          <p>
+            Have a suggestion?
+            <button id='feedbackBtn' class='feedback-btn' onclick="window.location.href='feedback'">Let me know</button>
+          </p>
+        </div>
+      </section>
     </div>
   </main>
-<!-- Button Row -->
-<div class="button-row">
-  <!-- Top-left slot: Back button + F2P toggle -->
-  <div class="left-slot">
-    <!-- Back Button (hidden by default, shows when needed) -->
-<button id="backBtn" class="refresh-btn">
-  <span class="arrow left">➜</span> Back
-</button>
 
+  <!-- Button Row -->
+  <div class='button-row'>
+    <div class='left-slot'>
+      <button id='backBtn' class='refresh-btn'><span class='arrow left'>➜</span> Back</button>
+      <label id='f2pToggle' class='f2p-toggle'>
+        <input type='checkbox' id='f2pFilter'>
+        Show only F2P sets
+      </label>
+    </div>
 
+    <div class='mode-tabs' role='group' aria-label='Flip mode'>
+      <button class='mode-tab active' data-mode='piecesToSet' aria-pressed='true'>Buy Pieces ➜ Sell Set</button>
+      <button class='mode-tab' data-mode='setToPieces' aria-pressed='false'>Buy Set ➜ Sell Pieces</button>
+    </div>
 
-    <!-- F2P Toggle (shown by default on table) -->
-    <label id="f2pToggle" class="f2p-toggle">
-      <input type="checkbox" id="f2pFilter">
-      Show only F2P sets
-    </label>
+    <div class='refresh-container'>
+      <button class='refresh-btn' onclick='refreshData()'>
+        <div class='refresh-dot'></div>
+        Refresh Data
+        <span class='refresh-time' id='refreshTime'></span>
+      </button>
+    </div>
   </div>
 
-  <!-- Mode Toggle -->
-  <div class="mode-tabs">
-    <button class="mode-tab active" data-mode="piecesToSet">Buy Pieces ➜ Sell Set</button>
-    <button class="mode-tab" data-mode="setToPieces">Buy Set ➜ Sell Pieces</button>
+  <!-- Price mode -->
+  <div class='mode-tabs' role='group' aria-label='Pricing mode' style='display:flex;justify-content:center;margin:8px 0;'>
+    <button class='mode-tab price-tab' data-price='instant' aria-pressed='true' title='Buy at the instant-buy price, sell at the instant-sell price'>Instant prices</button>
+    <button class='mode-tab price-tab' data-price='patient' aria-pressed='false' title='Buy at the lower price, sell at the higher price'>Patient offers</button>
   </div>
 
-  <!-- Refresh Button -->
-  <div class="refresh-container">
-    <button class="refresh-btn" onclick="refreshData()">
-      <div class="refresh-dot"></div>
-      Refresh Data
-      <span class="refresh-time" id="refreshTime"></span>
-    </button>
-  </div>
-</div>
-
-
-
-
-  <!-- Armor Summary with Loading Spinner -->
-  <div id="armorSummary">
-    <div id="summaryLoading" style="display:none; text-align:center; padding:20px;">
-      <div class="spinner"></div>
+  <!-- Armor Summary -->
+  <div id='armorSummary'>
+    <div id='summaryLoading' style='display:none; text-align:center; padding:20px;'>
+      <div class='spinner'></div>
     </div>
   </div>
 
   <!-- Detailed Armor Section -->
-  <div id="armorSection" class="container"></div>
- 
+  <div id='armorSection' class='container'></div>
 
   <!-- JS Scripts -->
-  <script src="itemid.js?v=2"></script>
-  <script src="whatsnew.js"></script>
-  <script src="script.js?v=2"></script>
+  <script src='itemid.js?v=2'></script>
+  <script src='whatsnew.js'></script>
+  <script src='script.js?v=3'></script>
 
-
-
-  <footer id="pageFooter" style="text-align:center; padding:10px; font-size:0.9rem; color:#888; margin-top:20px;">
-    &copy; <span id="currentYear"></span> Armour Flipper.
+  <footer id='pageFooter' style='text-align:center; padding:10px; font-size:0.9rem; color:#888; margin-top:20px;'>
+    &copy; <span id='currentYear'></span> Armour Flipper. Not affiliated with Jagex.
   </footer>
-  
-    <!-- Table Summary Template -->
-  <template id="summaryRowTemplate">
-  <tr>
-    <td class="summary-name"></td>
-    <td class="summary-profit"></td>
-    <td class="summary-roi"></td>
-    <td class="summary-cost"></td>
-  </tr>
-</template>
 
-  
+  <!-- Table Summary Template -->
+  <template id='summaryRowTemplate'>
+    <tr>
+      <td class='summary-name'></td>
+      <td class='summary-profit'></td>
+      <td class='summary-roi'></td>
+      <td class='summary-cost'></td>
+    </tr>
+  </template>
+
   <!-- Armor Piece Template -->
-<template id="pieceTemplate">
-<div class="piece-card">
-  <!-- Left column: icon + name + volume -->
-  <div class="piece-left">
-    <div class="piece-icon-box">
-      <img class="piece-icon" loading="lazy" src="" alt="">
-    </div>
-    <div class="piece-info">
-      <div class="piece-name"></div>
-      <div class="piece-volume"></div>
-    </div>
-  </div>
-
-  <!-- Right column: prices + tax -->
-  <div class="piece-right">
-    <div class="piece-price-buy"></div>
-    <div class="piece-price-sell"></div>
-    <div class="piece-tax"></div>
-  </div>
-</div>
-
-</template>
-
-<!-- Armor Set Template -->
-<template id="setTemplate">
-  <div class="set-wrapper">
-    <div class="pieces-list"></div>
-    <div class="set-total-buy"></div>
-    <div class="set-main-card">
-      <div class="piece-card set-main-info">
-        <!-- Left: icon + name -->
-        <div class="piece-left">
-          <div class="piece-icon-box">
-            <img loading="lazy">
-          </div>
-          <div class="piece-info">
-            <div class="piece-name"></div>
-            <div class="piece-volume"></div>
-          </div>
+  <template id='pieceTemplate'>
+    <div class='piece-card'>
+      <div class='piece-left'>
+        <div class='piece-icon-box'>
+          <img class='piece-icon' loading='lazy' src='' alt=''>
         </div>
-        <!-- Right: prices + tax -->
-        <div class="piece-right">
-          <div class="piece-price-buy"></div>
-          <div class="piece-price-sell"></div> <!-- added sell price -->
-          <div class="piece-tax"></div>
+        <div class='piece-info'>
+          <div class='piece-name'></div>
+          <div class='piece-volume'></div>
         </div>
       </div>
-      <div class="set-bottom-summary">
-        <div class="set-profit"></div>
-        <div class="set-roi"></div>
+      <div class='piece-right'>
+        <div class='piece-price-buy'></div>
+        <div class='piece-price-sell'></div>
+        <div class='piece-tax'></div>
       </div>
     </div>
-  </div>
-</template>
+  </template>
 
-
-
-
+  <!-- Armor Set Template -->
+  <template id='setTemplate'>
+    <div class='set-wrapper'>
+      <div class='pieces-list'></div>
+      <div class='set-total-buy'></div>
+      <div class='set-main-card'>
+        <div class='piece-card set-main-info'>
+          <div class='piece-left'>
+            <div class='piece-icon-box'>
+              <img loading='lazy'>
+            </div>
+            <div class='piece-info'>
+              <div class='piece-name'></div>
+              <div class='piece-volume'></div>
+            </div>
+          </div>
+          <div class='piece-right'>
+            <div class='piece-price-buy'></div>
+            <div class='piece-price-sell'></div>
+            <div class='piece-tax'></div>
+          </div>
+        </div>
+        <div class='set-bottom-summary'>
+          <div class='set-profit'></div>
+          <div class='set-roi'></div>
+        </div>
+      </div>
+    </div>
+  </template>
 
   <script>
     document.getElementById('currentYear').textContent = new Date().getFullYear();
