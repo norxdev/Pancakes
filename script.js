@@ -10,7 +10,9 @@ let fetchFailed = false;
 let fetching = false;
 let showF2P = localStorage.getItem('f2pFilter') === 'true';
 let flippingMode = localStorage.getItem('flippingMode') || 'piecesToSet';
-const STALE_MS = 60 * 60 * 1000;
+// A set is "stale" when at least one of its prices last traded more than this long ago.
+const STALE_HOURS = 6;
+const STALE_MS = STALE_HOURS * 60 * 60 * 1000;
 const REFRESH_MS = 60 * 1000;
 const TOP_N = 25;
 const API = 'https://prices.runescape.wiki/api/v1/osrs/';
@@ -24,13 +26,13 @@ function loadSavedFilters() {
     try { return JSON.parse(localStorage.getItem('af_filters') || '{}'); } catch (e) { return {}; }
 }
 const filters = Object.assign(
-    { cat: 'all', q: '', style: 'lg', minVol: 0, hideNeg: false, showAll: false },
+    { cat: 'all', q: '', minVol: 0, hideNeg: false, showAll: false },
     loadSavedFilters(),
     { q: '', showAll: false }
 );
 function saveFilters() {
-    const { cat, style, minVol, hideNeg } = filters;
-    localStorage.setItem('af_filters', JSON.stringify({ cat, style, minVol, hideNeg }));
+    const { cat, minVol, hideNeg } = filters;
+    localStorage.setItem('af_filters', JSON.stringify({ cat, minVol, hideNeg }));
 }
 
 // --- Sorting State ---
@@ -58,12 +60,6 @@ function volText(id, prefix) {
     let t = `${prefix}: ${v ? formatNum(v) : '—'}`;
     if (lim) t += ` · Limit: ${formatNum(lim)}/4h`;
     return t;
-}
-
-function styleOf(name) {
-    if (/\(lg\)/i.test(name)) return 'lg';
-    if (/\(sk\)/i.test(name)) return 'sk';
-    return null;
 }
 
 function categoryOf(s) {
@@ -375,7 +371,9 @@ function updateArmorPrices() {
                 profitEl.textContent = 'Profit (after tax): —';
             } else {
                 const cls = calc.profit >= 0 ? 'profit-positive' : 'profit-negative';
-                const stale = calc.stale ? ' <span style="color:#ffd54f;font-size:0.8em;">(stale prices)</span>' : '';
+                const stale = calc.stale
+                    ? ` <span style="color:#ffd54f;font-size:0.8em;" title="A price in this set last traded over ${STALE_HOURS} hours ago">(stale prices)</span>`
+                    : '';
                 profitEl.innerHTML = `Profit (after tax): <span class="${cls}">${formatNum(calc.profit)} gp</span>${stale}`;
             }
         }
@@ -507,8 +505,6 @@ function passesFilters(l) {
     const set = armorSetsData[l.index];
     if (showF2P && !set.isF2P) return false;
     if (filters.cat !== 'all' && set.cat !== filters.cat) return false;
-    const st = styleOf(set.name);
-    if (filters.style !== 'all' && st && st !== filters.style) return false;
     if (filters.q && !set.name.toLowerCase().includes(filters.q)) return false;
     if (filters.minVol && l.vol < filters.minVol) return false;
     if (filters.hideNeg && (l.incomplete || l.profit < 0)) return false;
@@ -559,7 +555,7 @@ function updateSummaryTableBody() {
         if (l.stale) {
             const tag = document.createElement('span');
             tag.textContent = ' stale';
-            tag.title = 'Some prices are over 1 hour old';
+            tag.title = `A price in this set last traded over ${STALE_HOURS} hours ago`;
             tag.style.cssText = 'color:#ffd54f;font-size:0.75em;';
             nameCell.appendChild(tag);
         }
@@ -594,9 +590,16 @@ function updateSummaryTableBody() {
         tbody.appendChild(tr);
     });
 
+    const staleCount = shown.filter(l => l.stale).length;
     const meta = document.getElementById('tableMeta');
+    const staleNote = document.getElementById('staleNote');
     const moreBtn = document.getElementById('showMoreBtn');
     if (meta) meta.textContent = `Showing ${shown.length} of ${filtered.length} sets`;
+    if (staleNote) {
+        staleNote.textContent = staleCount
+            ? `"stale" means at least one price in that set last traded over ${STALE_HOURS} hours ago, so its profit may not match the current market.`
+            : '';
+    }
     if (moreBtn) {
         moreBtn.style.display = filtered.length > TOP_N ? 'block' : 'none';
         moreBtn.textContent = filters.showAll ? `Show top ${TOP_N} only` : `Show all ${filtered.length} sets`;
@@ -614,6 +617,7 @@ function initSummaryTable() {
             <tbody></tbody>
         </table>
         <p id='tableMeta' class='table-meta'></p>
+        <p id='staleNote' class='table-meta'></p>
         <button type='button' id='showMoreBtn' class='chip show-more'></button>`;
 
     document.querySelectorAll('#armorSummaryTable thead th').forEach(h => {
@@ -632,7 +636,6 @@ function syncFilterUI() {
     document.querySelectorAll('#catChips .chip').forEach(b => {
         b.setAttribute('aria-pressed', b.dataset.cat === filters.cat ? 'true' : 'false');
     });
-    document.getElementById('styleSel').value = filters.style;
     document.getElementById('volSel').value = String(filters.minVol);
     document.getElementById('hideNeg').checked = filters.hideNeg;
 }
@@ -662,7 +665,6 @@ function initFilters() {
         filters.showAll = false;
         updateSummaryTableBody();
     });
-    document.getElementById('styleSel').addEventListener('change', e => { filters.style = e.target.value; apply(); });
     document.getElementById('volSel').addEventListener('change', e => { filters.minVol = Number(e.target.value); apply(); });
     document.getElementById('hideNeg').addEventListener('change', e => { filters.hideNeg = e.target.checked; apply(); });
     document.getElementById('sortSel').addEventListener('change', e => {
@@ -794,10 +796,45 @@ function updateLeftControls(showDetail) {
     if (filterBar) filterBar.style.display = showDetail ? 'none' : 'block';
 }
 
+// --- What's New (button hides itself after whatsNewDays days) ---
+function whatsNewActive() {
+    const items = window.whatsNewItems || [];
+    if (!items.length) return false;
+    const start = window.whatsNewDate ? new Date(window.whatsNewDate + 'T00:00:00') : null;
+    if (!start || isNaN(start.getTime())) return true;
+    const days = window.whatsNewDays || 7;
+    return Date.now() < start.getTime() + days * 24 * 60 * 60 * 1000;
+}
+
+function initWhatsNew() {
+    const btn = document.getElementById('whatsNewBtn');
+    const popup = document.getElementById('whatsNewPopup');
+    const closeBtn = document.getElementById('whatsNewClose');
+    const list = document.getElementById('whatsNewList');
+    if (!btn || !popup || !closeBtn || !list) return;
+
+    if (!whatsNewActive()) {
+        btn.style.display = 'none';
+        return;
+    }
+
+    list.innerHTML = '';
+    (window.whatsNewItems || []).forEach(item => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        list.appendChild(li);
+    });
+
+    btn.addEventListener('click', () => popup.classList.add('visible'));
+    closeBtn.addEventListener('click', () => popup.classList.remove('visible'));
+    popup.addEventListener('click', e => { if (e.target === popup) popup.classList.remove('visible'); });
+}
+
 // --- Init ---
 window.addEventListener('load', async () => {
     startRefreshTicker();
     updateRefreshIndicator();
+    initWhatsNew();
 
     await loadMapping();
     buildNamedSets();
@@ -820,42 +857,3 @@ window.addEventListener('load', async () => {
         if (!document.hidden && Date.now() - lastRefresh > REFRESH_MS) fetchLatestPrices();
     });
 });
-
-function initWhatsNew() {
-    const btn = document.getElementById('whatsNewBtn');
-    const popup = document.getElementById('whatsNewPopup');
-    const closeBtn = document.getElementById('whatsNewClose');
-    const list = document.getElementById('whatsNewList');
-    if (!btn || !popup || !closeBtn || !list) return;
-
-    function populateList() {
-        list.innerHTML = '';
-        const items = window.whatsNewItems || [];
-        if (items.length) {
-            items.forEach(item => {
-                const li = document.createElement('li');
-                li.textContent = item;
-                list.appendChild(li);
-            });
-        } else {
-            const li = document.createElement('li');
-            li.textContent = 'No new updates at this time.';
-            list.appendChild(li);
-        }
-    }
-
-    let retryCount = 0;
-    const retryInterval = setInterval(() => {
-        if (window.whatsNewItems || retryCount >= 10) {
-            populateList();
-            clearInterval(retryInterval);
-        }
-        retryCount++;
-    }, 100);
-
-    btn.addEventListener('click', () => popup.classList.add('visible'));
-    closeBtn.addEventListener('click', () => popup.classList.remove('visible'));
-    popup.addEventListener('click', e => { if (e.target === popup) popup.classList.remove('visible'); });
-}
-
-window.addEventListener('load', initWhatsNew);

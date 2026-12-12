@@ -134,22 +134,21 @@
     </div>
   </header>
 
-<!-- Whats New Popup. This section to show/hide whats new
-<div id='whatsNewPopup'>
-  <div id='whatsNewBox'>
-    <button id='whatsNewClose'>&times;</button>
-    <h3>What's New</h3>
-    <ul id='whatsNewList'></ul>
+  <!-- What's New popup (content comes from whatsnew.js; the button hides itself after whatsNewDays) -->
+  <div id='whatsNewPopup'>
+    <div id='whatsNewBox'>
+      <button id='whatsNewClose' aria-label='Close'>&times;</button>
+      <h3>What's New</h3>
+      <ul id='whatsNewList'></ul>
+    </div>
   </div>
-</div>
--->
 
   <!-- Main Content -->
   <main class='main-content'>
     <div class='main-card'>
       <section class='website-summary'>
         <div>
-          <!-- This button to show/hide whats new <button id='whatsNewBtn' class='whats-new-btn'>What's New</button> -->
+          <button id='whatsNewBtn' class='whats-new-btn'>What's New</button>
         </div>
         <p>
           Armour Flipper is a tool to help players make profit in Old School RuneScape
@@ -222,11 +221,6 @@
     <div id='catChips' class='chips' role='group' aria-label='Category'></div>
     <div class='filter-row'>
       <input id='searchBox' type='search' placeholder='Search sets' aria-label='Search sets'>
-      <select id='styleSel' aria-label='Leg style'>
-        <option value='lg'>Platelegs (lg)</option>
-        <option value='sk'>Plateskirts (sk)</option>
-        <option value='all'>Both</option>
-      </select>
       <select id='volSel' aria-label='Minimum daily volume'>
         <option value='0'>Any volume</option>
         <option value='10'>10+ per day</option>
@@ -257,8 +251,8 @@
   <!-- JS Scripts -->
   <script src='itemid.js?v=2'></script>
   <script src='sets-by-name.js?v=1'></script>
-  <script src='whatsnew.js'></script>
-  <script src='script.js?v=5'></script>
+  <script src='whatsnew.js?v=2'></script>
+  <script src='script.js?v=6'></script>
 
   <footer id='pageFooter' style='text-align:center; padding:10px; font-size:0.9rem; color:#888; margin-top:20px;'>
     &copy; <span id='currentYear'></span> Armour Flipper. Not affiliated with Jagex.
