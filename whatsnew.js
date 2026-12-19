@@ -4,6 +4,6 @@
 window.whatsNewDate = '2026-12-19';
 window.whatsNewDays = 7;
 window.whatsNewItems = [
-  'I heard your requests and added pinned sets! Tap the star next to a set to keep it handy.',
-  'Tick "Pinned only" to show just your starred sets. Pins are saved in your browser.'
+  'Based on user feedback, you can now pin your favorite sets. Tap the star next to a set to keep it handy.',
+  'Tick "Pinned only" to show just your pinned sets. Pins are saved in your browser.'
 ];
